@@ -1,0 +1,51 @@
+name: Worldexa Auto-Post USA Trends
+
+on:
+  schedule:
+    # Runs every 3 hours (8 posts/day), 24/7 automatically
+    - cron: '0 */3 * * *'
+  workflow_dispatch:
+    # Allows one-click manual test run from the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: worldexa-autopost
+  cancel-in-progress: false
+
+jobs:
+  generate-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate new USA Google Trends article and rebuild site
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 scripts/generate_post.py
+
+      - name: Commit and push updated site to GitHub Pages
+        run: |
+          git config user.name "worldexa-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add index.html sitemap.xml robots.txt data/posts.json posts/
+          if git diff --staged --quiet; then
+            echo "No new changes to commit."
+            exit 0
+          fi
+          git commit -m "Auto-post: new USA trending article ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+          git push
